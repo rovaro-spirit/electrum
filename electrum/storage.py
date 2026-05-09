@@ -37,7 +37,6 @@ from . import crypto
 from .util import (profiler, InvalidPassword, WalletFileException, bfh, standardize_path,
                    test_read_write_permissions, os_chmod)
 
-from .wallet_db import WalletDB
 from .logging import Logger
 
 
@@ -74,6 +73,7 @@ class WalletStorage(Logger):
         self.path = standardize_path(path)
         self._file_exists = bool(self.path and os.path.exists(self.path))
         self.logger.info(f"wallet path {self.path}")
+
         self._allow_partial_writes = allow_partial_writes
         self.pubkey = None
         self.decrypted = ''
@@ -92,6 +92,18 @@ class WalletStorage(Logger):
             self._encryption_version = StorageEncryptionVersion.PLAINTEXT
             self.pos = 0
             self.init_pos = 0
+
+    def supports_file_encryption(self):
+        return True
+
+    def init_db(self):
+        assert self.is_past_initial_decryption()
+        from .json_db import JsonDB
+        self._db = JsonDB(self.read(), storage=self)
+
+    def get_stored_dict(self):
+        # raises if not decrypted
+        return self._db.get_stored_dict()
 
     def read(self):
         return self.decrypted if self.is_encrypted() else self.raw
