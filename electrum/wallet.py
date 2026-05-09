@@ -4419,12 +4419,15 @@ def create_new_wallet(
         seed_type: Optional[str] = None,
         gap_limit: Optional[int] = None,
         gap_limit_for_change: Optional[int] = None,
+        use_levelDB: bool = False,
 ) -> dict:
     """Create a new wallet"""
     storage = WalletStorage(
         path,
         allow_partial_writes=config.WALLET_PARTIAL_WRITES,
-    )
+        use_levelDB=use_levelDB)
+    if encrypt_file and use_levelDB:
+        raise UserFacingException("LevelDB wallets cannot be encrypted")
     if storage.file_exists():
         raise UserFacingException("Remove the existing wallet first!")
     if encrypt_file:
@@ -4460,17 +4463,21 @@ def restore_wallet_from_text(
         encrypt_file: bool = True,
         gap_limit: Optional[int] = None,
         gap_limit_for_change: Optional[int] = None,
+        use_levelDB: bool = False,
         wallet_factory = Wallet,  # used in tests
 ) -> dict:
     """Restore a wallet from text. Text can be a seed phrase, a master
     public key, a master private key, a list of bitcoin addresses
     or bitcoin private keys."""
+    if encrypt_file and use_levelDB:
+        raise UserFacingException("LevelDB wallets cannot be encrypted")
     if path is None:  # create wallet in-memory
         storage = None
     else:
         storage = WalletStorage(
             path,
-            allow_partial_writes=config.WALLET_PARTIAL_WRITES)
+            allow_partial_writes=config.WALLET_PARTIAL_WRITES,
+            use_levelDB=use_levelDB)
         if storage.file_exists():
             raise UserFacingException("Remove the existing wallet first!")
         if encrypt_file:

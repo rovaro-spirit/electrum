@@ -68,11 +68,26 @@ class WalletStorage(Logger):
         path,
         *,
         allow_partial_writes: bool = False,
+        use_levelDB: bool = False,
     ):
         Logger.__init__(self)
         self.path = standardize_path(path)
         self._file_exists = bool(self.path and os.path.exists(self.path))
         self.logger.info(f"wallet path {self.path}")
+
+        # todo: do not use this class for levelDB
+        if not self._file_exists:
+            self.use_levelDB = use_levelDB
+        elif os.path.isdir(self.path):
+            from .level_db import VERSION_FILENAME
+            assert os.path.exists(os.path.join(self.path, VERSION_FILENAME))
+            self.use_levelDB = True
+        else:
+            self.use_levelDB = False
+
+        if self.use_levelDB:
+            self._encryption_version = StorageEncryptionVersion.PLAINTEXT
+            return
 
         self._allow_partial_writes = allow_partial_writes
         self.pubkey = None
@@ -94,12 +109,17 @@ class WalletStorage(Logger):
             self.init_pos = 0
 
     def supports_file_encryption(self):
-        return True
+        return False if self.use_levelDB else True
 
     def init_db(self):
         assert self.is_past_initial_decryption()
-        from .json_db import JsonDB
-        self._db = JsonDB(self.read(), storage=self)
+        if self.use_levelDB:
+            from .level_db import LevelDB
+            self._db = LevelDB(self.path)
+            self._db.storage = self
+        else:
+            from .json_db import JsonDB
+            self._db = JsonDB(self.read(), storage=self)
 
     def get_stored_dict(self):
         # raises if not decrypted
